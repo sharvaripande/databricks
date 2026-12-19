@@ -3,10 +3,13 @@ import json
 import time
 
 class TelemetryAPIHandler(BaseHTTPRequestHandler):
+
+    request_count=0
+
     def do_GET(self):
 
         #Test timeout
-        time.sleep(10)
+        # time.sleep(10)
 
         #           File "F:\Study\github\databricks\supply_chain_project\main.py", line 21, in run_pipeline
         #     payload = fetch_telemetry(api_url)
@@ -15,27 +18,33 @@ class TelemetryAPIHandler(BaseHTTPRequestHandler):
         #     raise RuntimeError(
         # RuntimeError: API ingestion failed after 3 attempts
 
+        #Case 6 - Test whether retries actually work
+        
+
+        TelemetryAPIHandler.request_count += 1
+        print(f"Request received: {TelemetryAPIHandler.request_count}")
+
         if self.path!= "/telemetry":
             self.send_response(404)
             self.end_headers()
             return
 
         #Case 1 - success
-        # payload = {
-        #     "status": "success",
-        #     "batch_id": "BATCH_001",
-        #     "source": "vehicle_telemetry",
-        #     "total_records": 6,
+        payload = {
+            "status": "success",
+            "batch_id": "BATCH_001",
+            "source": "vehicle_telemetry",
+            "total_records": 6,
 
-        #     "data": [
-        #         {"vehicle_id": "V101", "speed": 65},
-        #         {"vehicle_id": "V102", "speed": None},
-        #         {"vehicle_id": "V103", "speed": -10},
-        #         {"vehicle_id": "V104", "speed": 0},
-        #         {"vehicle_id": "V105"},
-        #         {"vehicle_id": "V106", "speed": 80}
-        #     ]
-        # }
+            "data": [
+                {"vehicle_id": "V101", "speed": 65},
+                {"vehicle_id": "V102", "speed": None},
+                {"vehicle_id": "V103", "speed": -10},
+                {"vehicle_id": "V104", "speed": 0},
+                {"vehicle_id": "V105"},
+                {"vehicle_id": "V106", "speed": 80}
+            ]
+        }
 
         # response_body = json.dumps(payload).encode("utf-8")
 
@@ -85,21 +94,21 @@ class TelemetryAPIHandler(BaseHTTPRequestHandler):
         # Case 5 – Unexpected data types and malformed records
 
 
-        payload = {
-            "status": "success",
-            "batch_id": "BATCH_005",
-            "source": "vehicle_telemetry",
-            "total_records": 6,
+        # payload = {
+        #     "status": "success",
+        #     "batch_id": "BATCH_005",
+        #     "source": "vehicle_telemetry",
+        #     "total_records": 6,
 
-            "data": [
-                {"vehicle_id": "V101", "speed": 65},
-                {"vehicle_id": "V102", "speed": "fast"},
-                {"vehicle_id": 103, "speed": 70},
-                {"vehicle_id": "V104", "speed": 0},
-                {"vehicle_id": "V105", "speed": 85.5},
-                {"speed": 60}
-            ]
-        }
+        #     "data": [
+        #         {"vehicle_id": "V101", "speed": 65},
+        #         {"vehicle_id": "V102", "speed": "fast"},
+        #         {"vehicle_id": 103, "speed": 70},
+        #         {"vehicle_id": "V104", "speed": 0},
+        #         {"vehicle_id": "V105", "speed": 85.5},
+        #         {"speed": 60}
+        #     ]
+        # }
 
         #         File "F:\Study\github\databricks\supply_chain_project\data_validation.py", line 118, in process
         #     errors = self.validator.validate(record)
@@ -111,6 +120,11 @@ class TelemetryAPIHandler(BaseHTTPRequestHandler):
         
         response_body = json.dumps(payload).encode("utf-8")
 
+        if TelemetryAPIHandler.request_count<=5:
+            self.send_response(500)
+            self.end_headers()
+            return
+        
         #success
         self.send_response(200)
 
