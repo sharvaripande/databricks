@@ -80,104 +80,171 @@
 
 # ----------------------------------- practice -------------------------------------------------
 
-response={
-  "status": "success",
-  "batch_id": "BATCH_20261219_001",
-  "source": "vehicle_telemetry",
-  "total_records": 6,
-  "data": [
-    {
-      "vehicle_id": "V101",
-      "speed": 65,
-      "location": "Bengaluru",
-      "temperature": 32.5,
-      "status": "moving"
-    },
-    {
-      "vehicle_id": "V102",
-      "speed": null,
-      "location": "Mumbai",
-      "temperature": 31.2,
-      "status": "moving"
-    },
-    {
-      "vehicle_id": "V103",
-      "speed": -10,
-      "location": "Pune",
-      "temperature": 29.8,
-      "status": "moving"
-    },
-    {
-      "vehicle_id": "V104",
-      "speed": 0,
-      "location": "Delhi",
-      "temperature": 30.1,
-      "status": "stopped"
-    },
-    {
-      "vehicle_id": "V105",
-      "location": "Chennai",
-      "temperature": 33.0,
-      "status": "moving"
-    },
-    {
-      "vehicle_id": "V106",
-      "speed": 80,
-      "location": "Hyderabad",
-      "temperature": 28.5,
-      "status": "moving"
-    }
-  ]
-}
+# response={
+#   "status": "success",
+#   "batch_id": "BATCH_20261219_001",
+#   "source": "vehicle_telemetry",
+#   "total_records": 6,
+#   "data": [
+#     {
+#       "vehicle_id": "V101",
+#       "speed": 65,
+#       "location": "Bengaluru",
+#       "temperature": 32.5,
+#       "status": "moving"
+#     },
+#     {
+#       "vehicle_id": "V102",
+#       "speed": null,
+#       "location": "Mumbai",
+#       "temperature": 31.2,
+#       "status": "moving"
+#     },
+#     {
+#       "vehicle_id": "V103",
+#       "speed": -10,
+#       "location": "Pune",
+#       "temperature": 29.8,
+#       "status": "moving"
+#     },
+#     {
+#       "vehicle_id": "V104",
+#       "speed": 0,
+#       "location": "Delhi",
+#       "temperature": 30.1,
+#       "status": "stopped"
+#     },
+#     {
+#       "vehicle_id": "V105",
+#       "location": "Chennai",
+#       "temperature": 33.0,
+#       "status": "moving"
+#     },
+#     {
+#       "vehicle_id": "V106",
+#       "speed": 80,
+#       "location": "Hyderabad",
+#       "temperature": 28.5,
+#       "status": "moving"
+#     }
+#   ]
+# }
+
 
 import requests
 import logging
+import time
 
 logging.basicConfig(level=logging.INFO)
 
 logger = logging.getLogger(__name__)
 
-def fetch_telemetry(api_url,headers=None):
-    try:
-        response = requests.get(api_url,headers=headers,timeout=(5,30))
 
-        response.raise_for_status()
+def fetch_telemetry(api_url, headers=None, max_retries=3):
 
-        #Convert JSON response into Python dictionary
-        payload = response.json()
+    if max_retries < 1:
+        raise ValueError("max_retries must be at least 1")
 
-        #Validate response structure
-        if not isinstance(payload,dict):
-            raise ValueError("API response must be a JSON object")
+    for attempt in range(max_retries):
 
-        if payload.get("status") != "success":
-            raise ValueError("API returned unsuccessful status")
+        try:
 
-        records = payload.get("data")
+            logger.info(
+                "API request attempt %s",
+                attempt + 1
+            )
 
-        if not isinstance(records,list):
-            raise ValueError("API data field must be a list")
+            response = requests.get(
+                api_url,
+                headers=headers,
+                timeout=(2, 3)
+            )
 
-        logger.info("Received %s telemetry records",len(records))
+            response.raise_for_status()
 
-        return payload
+            # Convert JSON response into Python dictionary
+            payload = response.json()
 
-    except requests.exceptions.Timeout:
-        logger.exception("API request timed out")
-        raise
+            # Validate response structure
+            if not isinstance(payload, dict):
+                raise ValueError(
+                    "API response must be a JSON object"
+                )
 
-    except requests.exceptions.RequestException:
-        logger.exception("API request failed")
-        raise
+            if payload.get("status") != "success":
+                raise ValueError(
+                    "API returned unsuccessful status"
+                )
 
-    except ValueError:
-        logger.exception("Invalid API response")
-        raise
+            records = payload.get("data")
 
-#API extraction
-API_URL = "https://api.supplychain.com/v1/telemetry"
+            if not isinstance(records, list):
+                raise ValueError(
+                    "API data field must be a list"
+                )
 
-payload = fetch_telemetry(API_URL)
+            logger.info("API ingestion successful")
+            logger.info("Received %s records", len(records))
+
+            return payload
+
+        except requests.exceptions.Timeout:
+
+            logger.warning("API request timed out")
+
+        except requests.exceptions.ConnectionError:
+
+            logger.warning("API connection failed")
+
+        except requests.exceptions.HTTPError as e:
+
+            status_code = e.response.status_code
+
+            # Retry server errors and rate limiting
+            if status_code >= 500 or status_code == 429:
+
+                logger.warning(
+                    "Retryable HTTP error: %s",
+                    status_code
+                )
+
+            else:
+                logger.exception(
+                    "Non-retryable HTTP error"
+                )
+                raise
+
+        except (
+            requests.exceptions.JSONDecodeError,
+            ValueError
+        ):
+
+            logger.exception("Invalid API response")
+            raise
+
+        except requests.exceptions.RequestException:
+
+            logger.exception("Unexpected API request failure")
+            raise
+
+        # Exponential backoff
+        if attempt < max_retries - 1:
+
+            delay = 2 ** attempt
+
+            logger.info(
+                "Retrying after %s seconds",
+                delay
+            )
+
+            time.sleep(delay)
+
+    # Execute only after all attempts fail
+    raise RuntimeError(
+        f"API ingestion failed after {max_retries} attempts"
+    )
 
 
-
+# API extraction
+# API_URL = "http://localhost:8000/telemetry"
+# payload = fetch_telemetry(API_URL)

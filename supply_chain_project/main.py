@@ -1,0 +1,53 @@
+import logging
+
+from ingestion_api_telemetry import fetch_telemetry
+from data_validation import DataQualityProcessor,generate_report
+
+logging.basicConfig(
+    level = logging.INFO,
+    format = "%(asctime)s | %(levelname)s | %(message)s"
+)
+
+logger = logging.getLogger(__name__)
+
+def run_pipeline():
+    api_url = "http://localhost:8000/telemetry"
+
+    try:
+
+        #Step 1 Fetch API response
+        logger.info("Starting telemetry ingestion")
+
+        payload = fetch_telemetry(api_url)
+
+        # Step 2 Extract metadata
+        batch_id = payload.get("batch_id")
+        source = payload.get("source")
+
+        logger.info("Batch ID: %s",batch_id)
+        logger.info("Source: %s",source)
+
+        #Step 3 Extract records from JSON
+        records = payload["data"]
+
+        logger.info("Extracted %s records",len(records))
+
+        #Step 4 Run data quality framework
+        processor = DataQualityProcessor()
+
+        result = processor.process(records)
+
+        #Step 5 Generate quality report
+        generate_report(result)
+
+        logger.info("Pipeline execution completed")
+
+        return result
+
+    except Exception:
+
+        logger.exception("Pipeline execution failed")
+        raise
+
+if __name__ == "__main__":
+    run_pipeline()
