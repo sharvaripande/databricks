@@ -175,11 +175,26 @@ def fetch_telemetry(api_url, headers=None, max_retries=3):
                 attempt + 1
             )
 
-            response = requests.get(
+            # print("Outgoing header names:", list(headers.keys()) if headers else [])
+
+            # response = requests.get(
+            #     api_url,
+            #     headers=headers,
+            #     timeout=(2, 3)
+            # )
+
+            request = requests.Request(
+                "GET",
                 api_url,
-                headers=headers,
-                timeout=(2, 3)
+                headers=headers
             )
+            
+            prepared_request = request.prepare()
+
+            # print("Prepared request header names:",
+            #     list(prepared_request.headers.keys()))
+
+            response = requests.session().send(prepared_request,timeout=(2,3))
 
             response.raise_for_status()
 
@@ -230,8 +245,11 @@ def fetch_telemetry(api_url, headers=None, max_retries=3):
                 )
 
             else:
-                logger.exception(
-                    "Non-retryable HTTP error"
+                # logger.exception(
+                #     "Non-retryable HTTP error"
+                # )
+                logger.error(
+                    "Non-retryable HTTP error" #For controlled production logging - You can retain logger.exception() for unexpected failures where the traceback is useful.
                 )
                 raise
 
@@ -264,7 +282,6 @@ def fetch_telemetry(api_url, headers=None, max_retries=3):
     raise RuntimeError(
         f"API ingestion failed after {max_retries} attempts"
     )
-
 
 # API extraction
 # API_URL = "http://localhost:8000/telemetry"

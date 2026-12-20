@@ -43,6 +43,26 @@ class TelemetryAPIHandler(BaseHTTPRequestHandler):
             self.end_headers()
             return
 
+        #Validate API key
+        expected_api_key = "practice-key-12345"
+        provided_api_key = self.headers.get("x-api-key")
+
+        print("API key header received:", provided_api_key is not None)
+        print("API key matches:", provided_api_key == expected_api_key)
+
+        if(provided_api_key!=expected_api_key):
+            self.send_response(401)
+            self.end_headers()
+            return
+
+        #Validate client authorization
+        client_role = self.headers.get("x-client-role")
+
+        if client_role != "telemetry-reader":
+            self.send_response(403)
+            self.end_headers()
+            return
+
         #Case 1 - success
         payload = {
             "status": "success",
@@ -134,10 +154,10 @@ class TelemetryAPIHandler(BaseHTTPRequestHandler):
         
         response_body = json.dumps(payload).encode("utf-8")
 
-        if TelemetryAPIHandler.request_count<=5:
-            self.send_response(500)
-            self.end_headers()
-            return
+        # if TelemetryAPIHandler.request_count<=5:
+        #     self.send_response(500)
+        #     self.end_headers()
+        #     return
         
         #success
         self.send_response(200)

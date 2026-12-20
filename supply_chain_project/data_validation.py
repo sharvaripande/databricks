@@ -170,26 +170,28 @@ def generate_report(result: DataQualityResult):
 # 5. EXECUTION
 # --------------------------------------------------
 
-telemetry_data = [
-    {"vehicle_id": "V101", "speed": 65},
-    {"vehicle_id": "V102", "speed": None},
-    {"vehicle_id": "V103", "speed": -10},
-    {"vehicle_id": "V104", "speed": 0},
-    {"vehicle_id": "V105"},
-    {"vehicle_id": "V106", "speed": 80},
-    {"vehicle_id": "V101", "speed": 70},
-    {"vehicle_id": "V107", "speed": 250},
-    {"vehicle_id": "V108", "speed": "fast"}
-]
+if __name__ == "__main__":
 
-processor = DataQualityProcessor()
+    telemetry_data = [
+        {"vehicle_id": "V101", "speed": 65},
+        {"vehicle_id": "V102", "speed": None},
+        {"vehicle_id": "V103", "speed": -10},
+        {"vehicle_id": "V104", "speed": 0},
+        {"vehicle_id": "V105"},
+        {"vehicle_id": "V106", "speed": 80},
+        {"vehicle_id": "V101", "speed": 70},
+        {"vehicle_id": "V107", "speed": 250},
+        {"vehicle_id": "V108", "speed": "fast"}
+    ]
 
-result = processor.process(telemetry_data)
+    processor = DataQualityProcessor()
 
-generate_report(result)
+    result = processor.process(telemetry_data)
 
-print("\nValid records:")
-print(result.valid_records)
+    generate_report(result)
+
+    print("\nValid records:")
+    print(result.valid_records)
 
 
 
