@@ -2,6 +2,7 @@ import logging
 
 from ingestion_api_telemetry import fetch_telemetry
 from data_validation import DataQualityProcessor,generate_report
+from keyvault_test import get_secret
 
 logging.basicConfig(
     level = logging.INFO,
@@ -18,7 +19,11 @@ def run_pipeline():
         #Step 1 Fetch API response
         logger.info("Starting telemetry ingestion")
 
-        payload = fetch_telemetry(api_url)
+        api_key = get_secret("telemetry-api-key")
+
+        headers= {"x-api-key": api_key}
+
+        payload = fetch_telemetry(api_url,headers=headers)
 
         # Step 2 Extract metadata
         batch_id = payload.get("batch_id")

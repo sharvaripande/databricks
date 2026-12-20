@@ -1,0 +1,187 @@
+1. API key authentication
+   
+   Send an API key in an HTTP request header.API keys should preferably be passed through HTTP headers rather than query parameters because URLs can be captured in access logs, browser history and monitoring systems. HTTPS protects data in transit, but it doesn't eliminate exposure through logging. Headers reduce this risk, although they must also be protected from logging.
+   HTTPS encrypts the URL in transit, but it doesn't prevent the URL from being recorded in server or application logs.
+   Authentication failure - HTTP 401 Unauthorized
+   - API key is missing.
+   - API key is incorrect.
+   - Bearer token has expired.
+   - Token is malformed or invalid.
+
+   Retry?
+   No, not automatically with the same credentials.
+   Our existing retry logic should treat HTTP 401 as non-retryable.
+   If using OAuth, the application may obtain a fresh access token and retry once.
+
+   Status	Meaning	Typical action
+      401	Authentication failed	Check credentials or refresh token
+      403	Authenticated, but not authorized	Check permissions/scopes
+      429	Rate limit exceeded	Respect Retry-After
+      500	Server-side failure	Retry with backoff
+
+   1. Unauthorized access: Someone can access the API using your credentials.
+   2. Data exposure: They may retrieve sensitive telemetry or business information.
+   3. Resource abuse: They may consume your API quota or incur costs.
+
+   Important production security practices
+   - Never log API keys, passwords, access tokens or client secrets.
+   - Mask PII and sensitive business data in request and response logs.
+   - Restrict access to application logs.
+   - Apply log retention policies.
+   - Avoid logging complete request payloads by default.
+
+   Important production considerations
+   1. Obtain the token using the OAuth token endpoint and valid client credentials.
+   2. Cache the token until it approaches expiry rather than requesting a new one for every API call.
+   3. If multiple requests receive 401 simultaneously, avoid having every request independently refresh the token.
+   4. Retry the original request only once after refreshing. Avoid infinite retry loops.
+   5. Never log the access token or client secret.
+
+   OAuth 2.0 has different grant types.
+
+   For service-to-service data ingestion, the Client Credentials Grant is commonly used. The application obtains a new access token using its client ID and client secret (or another supported client authentication method).
+
+   This differs from a user-based refresh-token flow.
+
+2. Secure credential storage
+   
+   Remove hardcoded secrets and load them from environment variables.
+3. Bearer token authentication
+   
+   Generate, pass and validate access tokens.
+4. OAuth 2.0
+   
+   Implement client credentials flow.
+   OAuth security
+   Suppose your application needs to connect to a third-party telemetry API.
+
+   The API provider gives you:
+   - Client ID
+   - Client Secret
+   - Token URL
+   - API URL
+   You need to obtain an access token.
+
+   Question: Why should the client secret never be sent to the actual telemetry API endpoint? Why is it sent to the token endpoint instead?
+
+   1. Understand the two endpoints
+   There are two different endpoints with two different responsibilities.
+
+   A. Token endpoint
+
+   This is where your application proves its identity.
+
+   You send:
+   - Client ID
+   - Client Secret
+   - Grant type
+   The authorization server verifies these credentials and issues an access token.
+
+   B. Telemetry API endpoint
+   This is where your application requests actual business data.
+
+   You send:
+   - Access token
+
+   The telemetry API validates the token and determines whether your application has permission to retrieve the data.
+   2. Visualize the flow
+   3. Why not send the client secret to the telemetry API?
+   Because the client secret is a long-term application credential.
+
+   The access token is a limited-purpose credential that can have:
+   - An expiry time.
+   - Specific scopes.
+   - Restricted permissions.
+   If the telemetry API receives the client secret unnecessarily, it increases the risk of credential exposure and misuse.
+
+   The client secret should only be sent to the designated authorization server's token endpoint, over HTTPS, using the authentication method specified by the provider.
+   
+   4. Python example
+   First, obtain the token:
+   import requests
+   token_response = requests.post(    
+                        token_url,    
+                        data={        
+                           "grant_type": "client_credentials"    
+                           },    
+                        auth=(client_id, client_secret),    
+                        timeout=10)
+   token_response.raise_for_status()
+   access_token = token_response.json()["access_token"]
+
+   Then call the telemetry API:
+   headers = {    
+               "Authorization": f"Bearer {access_token}"}
+   response = requests.get(    
+                     api_url,    
+                     headers=headers,    
+                     timeout=10)
+   response.raise_for_status()
+
+   This example assumes the provider supports HTTP Basic client authentication and the client credentials grant. Some providers require a different authentication method
+
+   - Token endpoint: Client ID + Client Secret → obtains access token.
+   - Telemetry API endpoint: Access Token → requests business data.
+
+5. HTTPS and certificate validation
+   
+   Understand TLS and certificate verification.
+   If we send an access token in an HTTP header, but the API URL uses plain http:// instead of https://, what security risk does that create?
+   The access token could be intercepted by someone monitoring the network because plain HTTP does not encrypt communication.
+
+   This can allow an attacker to steal the token and impersonate your application.
+
+   HTTPS with TLS protects communication by:
+   - Encrypting data in transit.
+   - Verifying the server's identity through certificates.
+   - Protecting data against tampering during transmission.
+   In Python, use:
+   response = requests.get(    "https://api.example.com/telemetry",    headers=headers,    timeout=10)
+
+
+   Also, don't disable certificate verification with verify=False in production.
+
+   Remember: HTTPS protects credentials in transit; secure storage and careful logging protect them elsewhere.
+
+6. Azure Key Vault
+   
+   Integrate secure secret retrieval using Azure identity.
+   Understand the architecture
+
+   The idea is simple:
+   - Your application needs an API key.
+   - Instead of storing that key in Python or .env, you store it in Azure Key Vault.
+   - Your application uses Managed Identity to authenticate to Azure.
+   - Key Vault checks the identity's permissions and returns the secret.
+   The important benefit: Your application doesn't need to store another password or client secret to access its secrets.
+
+   2. Understand the components
+   Component	Responsibility
+   Azure Key Vault	Securely stores secrets
+   Managed Identity	Provides an Azure-managed application identity
+   Azure RBAC	Controls which secrets the identity can access
+   Azure SDK	Allows Python to communicate with Key Vault
+   
+   3. Our implementation plan
+   We'll build this progressively:
+   1. Create an Azure Key Vault.
+   2. Store a telemetry API key as a secret.
+   3. Enable Managed Identity for an Azure-hosted application.
+   4. Grant the identity the Key Vault Secrets User role.
+   5. Retrieve the secret using Python.
+   6. Pass the retrieved secret into your existing API ingestion function.
+   4. First, understand the authentication difference
+   With .env:
+   api_key = os.getenv("TELEMETRY_API_KEY")
+
+
+   With Azure Key Vault:
+   from azure.identity import DefaultAzureCredentialfrom azure.keyvault.secrets import SecretClientcredential = DefaultAzureCredential()client = SecretClient(    vault_url=vault_url,    credential=credential)api_key = client.get_secret("telemetry-api-key").value
+
+
+   DefaultAzureCredential can use different authentication methods depending on the environment, including Managed Identity in Azure and developer credentials locally
+
+7. Security testing
+   
+   Test missing credentials, invalid tokens, expired tokens, unauthorized access and sensitive-data leakage.
+
