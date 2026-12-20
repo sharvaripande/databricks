@@ -2,6 +2,20 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import time
 
+#---------client side--------------#
+# import os
+# from dotenv import load_dotenv
+
+# load_dotenv()
+
+# api_key = os.getenv("TELEMETRY_API_KEY")
+# client_id = os.getenv("CLIENT_ID")
+# client_secret = os.getenv("CLIENT_SECRET")
+
+# if not all([api_key],[client_id],[client_secret]):
+#     raise ValueError("Required credentials are missing")
+#---------client side--------------#
+
 class TelemetryAPIHandler(BaseHTTPRequestHandler):
 
     request_count=0

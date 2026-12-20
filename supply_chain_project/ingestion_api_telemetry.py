@@ -134,6 +134,27 @@
 import requests
 import logging
 import time
+import os
+from dotenv import load_dotenv
+from pathlib import Path
+
+#This tells Python to locate .env in the same directory as your script, regardless of where you launch it.
+BASE_DIR = Path(__file__).resolve().parent
+
+load_dotenv(BASE_DIR/".env")
+#Fail case
+# load_dotenv(BASE_DIR/".env_backup")
+
+#Check if .env is in current working directory
+print(f"Current working directory", os.getcwd())
+print(f"Environment file exists:", os.path.exists(".env"))
+
+api_key = os.getenv("TELEMETRY_API_KEY")
+
+if not api_key:
+    raise ValueError("API key is missing")
+
+print("API key loaded successfully")
 
 logging.basicConfig(level=logging.INFO)
 
