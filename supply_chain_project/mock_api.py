@@ -1,6 +1,8 @@
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import time
+import base64
+from urllib.parse import parse_qs
 
 #---------client side--------------#
 # import os
@@ -20,6 +22,77 @@ class TelemetryAPIHandler(BaseHTTPRequestHandler):
 
     request_count=0
 
+    token_count=0
+    current_access_token=None
+    first_token_rejected=False
+
+    #OAuth 2.0
+    #     - do_POST() handles HTTP POST requests.
+    # - /token represents the OAuth token endpoint.
+    # - The response simulates an access token valid for 3600 seconds.
+    # - Bearer indicates how the client will present the token.
+
+    def do_POST(self):
+        if self.path == "/token":
+            
+            #Read client credentials
+            # client_id = self.headers.get("x-client-id")
+            # client_secret = self.headers.get("x-client-secret")
+
+            auth_header = self.headers.get("Authorization")
+
+            content_length = int(self.headers.get("Content-length",0))
+            body = self.rfile.read(content_length).decode("utf-8")
+
+            form_data = parse_qs(body)
+
+            grant_type = form_data.get("grant_type",[None])[0]
+
+            if grant_type!="client_credentials":
+                self.send_response(400)
+                self.end_headers()
+                return
+
+            client_id=None
+            client_secret=None
+
+            if auth_header and auth_header.startswith("Basic "):
+                encoded_credentials = auth_header.split(" ",1)[1]
+
+                #Important: Base64 is encoding, not encryption. Always use HTTPS with Basic Authentication in real systems.
+                decoded_credentials = base64.b64decode(encoded_credentials).decode("utf-8")
+
+                client_id,client_secret=decoded_credentials.split(":",1)
+
+            #Validate client credentials
+            if client_id!="my-client-id" or client_secret!="my-client-secret":
+                self.send_response(401)
+                self.end_headers()
+                return
+
+            #Issue a new access token
+            TelemetryAPIHandler.token_count+=1
+
+            new_token=f"practice-access-token-{TelemetryAPIHandler.token_count}"
+
+            TelemetryAPIHandler.current_access_token=new_token
+            
+            #Issue access token
+            self.send_response(200)
+            self.send_header("Content-Type","application/json")
+            self.end_headers()
+
+            response = {
+                "access_token":new_token,
+                "token_type": "Bearer",
+                "expires_in": 3600,
+                "scope": "telemetry.read"
+            }
+
+            print(f"OAuth token issued: Token {TelemetryAPIHandler.token_count}")
+
+            self.wfile.write(json.dumps(response).encode("utf-8"))
+
     def do_GET(self):
 
         #Test timeout
@@ -34,7 +107,6 @@ class TelemetryAPIHandler(BaseHTTPRequestHandler):
 
         #Case 6 - Test whether retries actually work
         
-
         TelemetryAPIHandler.request_count += 1
         print(f"Request received: {TelemetryAPIHandler.request_count}")
 
@@ -43,23 +115,74 @@ class TelemetryAPIHandler(BaseHTTPRequestHandler):
             self.end_headers()
             return
 
+        # ----------------------------------------
+        # AUTHENTICATION: API KEY OR OAUTH TOKEN
+        # ----------------------------------------
+
         #Validate API key
         expected_api_key = "practice-key-12345"
+        expected_token = TelemetryAPIHandler.current_access_token
+
         provided_api_key = self.headers.get("x-api-key")
+        auth_header = self.headers.get("Authorization")
 
-        print("API key header received:", provided_api_key is not None)
-        print("API key matches:", provided_api_key == expected_api_key)
+        authenticated = False
 
-        if(provided_api_key!=expected_api_key):
+        #Option 1 - API Key authentication
+
+        if provided_api_key is not None:
+
+            # print("API key header received:", provided_api_key is not None)
+            # print("API key matches:", provided_api_key == expected_api_key)
+
+            # if(provided_api_key!=expected_api_key):
+            #     self.send_response(401)
+            #     self.end_headers()
+            #     return
+
+            if provided_api_key==expected_api_key:
+                authenticated=True
+
+                print("Authentication method: API key")
+
+                #Validate client authorization
+                client_role = self.headers.get("x-client-role")
+
+                if client_role != "telemetry-reader":
+                    self.send_response(403)
+                    self.end_headers()
+                    return
+
+        # Option 2: OAuth Bearer token authentication
+        elif auth_header is not None and auth_header.startswith("Bearer "):
+
+            provided_token = auth_header.split(" ",1)[1]
+
+            if provided_token==expected_token:
+
+                    # - First token is valid according to the mock server, but we deliberately reject it once.
+                    # - Your client receives HTTP 401.
+                    # - Your OAuth handler invalidates the cached token and requests another.
+                    # - The second token should be accepted.
+
+                if (
+                    TelemetryAPIHandler.token_count==1
+                    and not TelemetryAPIHandler.first_token_rejected
+                ):
+                    TelemetryAPIHandler.first_token_rejected= True
+
+                    print("Simulating HTTP 401: First OAuth token rejected")
+
+                    self.send_response(401)
+                    self.end_headers()
+                    return
+
+                authenticated=True
+
+                print("Authentication method: OAuth")
+
+        if not authenticated:
             self.send_response(401)
-            self.end_headers()
-            return
-
-        #Validate client authorization
-        client_role = self.headers.get("x-client-role")
-
-        if client_role != "telemetry-reader":
-            self.send_response(403)
             self.end_headers()
             return
 

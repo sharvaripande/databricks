@@ -44,8 +44,20 @@ def get_secret(secret_name:str) -> str:
     #     print("Secret retrieved successfully")
 
 if __name__=="__main__":
+
+        #Key based
         value = get_secret("telemetry-api-key")
 
         print("Key vault retrieval successful", value is not None)
         print("Secret is a string:", isinstance(value,str))
         print("Secret is not empty",bool(value))
+
+        #Secret based OAuth2.0
+        client_id = get_secret("telemetry-client-id")
+        client_secret = get_secret("telemetry-client-secret")
+
+        print("Client ID retrieved:", bool(client_id))
+        print("Client secret retrieved:", bool(client_secret))
+        print("Client ID is a string", isinstance(client_id,str))
+        print("Client secret is a string", isinstance(client_secret,str))
+
