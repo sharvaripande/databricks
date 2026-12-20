@@ -9,8 +9,10 @@ logging.basicConfig(
     format = "%(asctime)s | %(levelname)s | %(message)s"
 )
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("azure").setLevel(logging.WARNING)
 
+logger = logging.getLogger(__name__)
+ 
 def run_pipeline():
     api_url = "http://localhost:8000/telemetry"
 
@@ -21,7 +23,17 @@ def run_pipeline():
 
         api_key = get_secret("telemetry-api-key")
 
-        headers= {"x-api-key": api_key}
+        if not isinstance(api_key,str) or not api_key:
+            raise ValueError("Telemetry API key was not retrieved")
+
+        headers= {"x-api-key": api_key,    
+                  "x-client-role": "telemetry-reader"}
+
+        #Case failure invalid api key
+        # headers= {"x-api-key": "wrong-practice-key"}
+
+        # print("Header dictionary exists:", bool(headers))
+        # print("API key header exists:","x-api-key" in headers)
 
         payload = fetch_telemetry(api_url,headers=headers)
 
