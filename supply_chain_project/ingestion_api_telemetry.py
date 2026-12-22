@@ -137,6 +137,7 @@ import time
 import os
 from dotenv import load_dotenv
 from pathlib import Path
+from oauth_client import get_access_token,invalidate_access_token
 
 #This tells Python to locate .env in the same directory as your script, regardless of where you launch it.
 BASE_DIR = Path(__file__).resolve().parent
@@ -161,12 +162,16 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
-def fetch_telemetry(api_url, headers=None, max_retries=3):
+def fetch_telemetry(api_url, headers=None, max_retries=3,auth_mode="api_key"):
 
     if max_retries < 1:
         raise ValueError("max_retries must be at least 1")
 
-    for attempt in range(max_retries):
+    oauth_retry_used = False
+
+    attempt = 0
+
+    while attempt<max_retries:
 
         try:
 
@@ -236,6 +241,26 @@ def fetch_telemetry(api_url, headers=None, max_retries=3):
 
             status_code = e.response.status_code
 
+            if status_code==401 and auth_mode=="oauth":
+
+                if oauth_retry_used:
+                    logger.error("OAuth authentication failed after token renewal")
+                    raise
+
+                logger.warning("OAuth token rejected. Requesting a fresh token")
+
+                invalidate_access_token()
+
+                new_token=get_access_token("http://localhost:8000/token")
+
+                headers={
+                    "Authorization": f"Bearer {new_token}"
+                }
+
+                oauth_retry_used=True
+
+                continue
+
             # Retry server errors and rate limiting
             if status_code >= 500 or status_code == 429:
 
@@ -266,10 +291,12 @@ def fetch_telemetry(api_url, headers=None, max_retries=3):
             logger.exception("Unexpected API request failure")
             raise
 
-        # Exponential backoff
-        if attempt < max_retries - 1:
+        attempt+=1
 
-            delay = 2 ** attempt
+        # Exponential backoff
+        if attempt < max_retries:
+
+            delay = 2 ** (attempt - 1)
 
             logger.info(
                 "Retrying after %s seconds",
