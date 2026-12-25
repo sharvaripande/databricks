@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+logs/
+.pytest_cache/
+
+
+# Generated test output
+data/*.jsonl
+
+# Python tooling
+.coverage
+htmlcov/
+.ruff_cache/
